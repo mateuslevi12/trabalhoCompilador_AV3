@@ -1,0 +1,159 @@
+import java_cup.runtime.Symbol;
+
+/* Tratamento de erro */
+parser code {:
+    public void report_error(String message, Object info) {
+        System.err.println("Erro sintatico: " + message);
+    }
+:};
+
+action code {: :};
+
+/**************** TERMINAIS ****************/
+
+terminal IF, ELSE, WHILE, RETURN;
+terminal INT, FLOAT;
+terminal PLUS, MINUS, TIMES, DIV;
+terminal ASSIGN;
+terminal EQ, NE, LT, LE, GT, GE;
+terminal SEMI, COMMA;
+terminal LPAREN, RPAREN, LBRACE, RBRACE;
+
+terminal String ID;
+terminal String INT_CONST;
+terminal String FLOAT_CONST;
+
+/**************** NÃO TERMINAIS ****************/
+
+non terminal String program;
+non terminal String decl_list, decl;
+non terminal String var_decl, func_def;
+non terminal String stmt_list;
+non terminal String stmt, matched, unmatched;
+non terminal String block_stmt;
+non terminal String type;
+non terminal String expr, term, factor;
+non terminal String param_list_opt, arg_list_opt;
+
+/**************** SIMBOLO INICIAL ****************/
+
+start with program;
+
+/**************** REGRAS ****************/
+
+/* PROGRAMA */
+program ::= decl_list:d {: RESULT = d; :};
+
+/* LISTA DE DECLARAÇÕES GLOBAIS */
+decl_list ::=
+      decl:d                  {: RESULT = d; :}
+    | decl_list:l decl:d      {: RESULT = l + "\n" + d; :}
+;
+
+/* DECLARAÇÃO GLOBAL */
+decl ::=
+      var_decl:v  {: RESULT = v; :}
+    | func_def:f  {: RESULT = f; :}
+    | stmt:s {: RESULT = s; :}
+;
+
+/*************** DECLARAÇÃO DE VARIÁVEL ***************/
+var_decl ::=
+      type:t ID:id SEMI
+        {: RESULT = "decl(" + t + " " + id + ")"; :}
+    | type:t ID:id ASSIGN expr:e SEMI
+        {: RESULT = "decl(" + t + " " + id + " = " + e + ")"; :}
+;
+
+/**************** TIPOS ****************/
+type ::= INT {: RESULT = "int"; :}
+       | FLOAT {: RESULT = "float"; :}
+;
+
+/**************** DEFINIÇÃO DE FUNÇÃO ****************/
+
+func_def ::=
+      type:t ID:id LPAREN param_list_opt:p RPAREN block_stmt:b
+        {: RESULT = "func " + t + " " + id + "(" + p + ") " + b; :}
+;
+
+param_list_opt ::=
+      /* vazio */ {: RESULT = ""; :}
+    | type:t ID:id {: RESULT = t + " " + id; :}
+    | param_list_opt:p COMMA type:t ID:id {: RESULT = p + ", " + t + " " + id; :}
+;
+
+/**************** BLOCOS ****************/
+
+block_stmt ::=
+      LBRACE stmt_list:s RBRACE
+        {: RESULT = "{\n" + s + "\n}"; :}
+;
+
+/**************** LISTA DE STATEMENTS ****************/
+
+stmt_list ::=
+      stmt:s {: RESULT = s; :}
+    | stmt_list:l stmt:s {: RESULT = l + "\n" + s; :}
+;
+
+/**************** IF/ELSE — SOLUÇÃO DO DANGLING ELSE ****************/
+
+stmt ::= matched:m {: RESULT = m; :}
+       | unmatched:u {: RESULT = u; :}
+;
+
+/* if-else completo */
+matched ::=
+      ID:id ASSIGN expr:e SEMI {: RESULT = id + " = " + e; :}
+    | RETURN expr:e SEMI        {: RESULT = "return " + e; :}
+    | WHILE LPAREN expr:c RPAREN matched:s {: RESULT = "while (" + c + ") " + s; :}
+    | block_stmt:b              {: RESULT = b; :}
+    | IF LPAREN expr:c RPAREN matched:s1 ELSE matched:s2
+        {: RESULT = "if (" + c + ") " + s1 + " else " + s2; :}
+    | expr:e SEMI {: RESULT = e; :}
+;
+
+/* if sem else */
+unmatched ::=
+      IF LPAREN expr:c RPAREN stmt:s
+        {: RESULT = "if (" + c + ") " + s; :}
+    | IF LPAREN expr:c RPAREN matched:s1 ELSE unmatched:s2
+        {: RESULT = "if (" + c + ") " + s1 + " else " + s2; :}
+    | WHILE LPAREN expr:c RPAREN unmatched:s
+        {: RESULT = "while (" + c + ") " + s; :}
+;
+
+/**************** EXPRESSÕES ****************/
+
+expr ::=
+      expr:e1 PLUS term:t {: RESULT = e1 + " + " + t; :}
+    | expr:e1 MINUS term:t {: RESULT = e1 + " - " + t; :}
+    | expr:e1 GT term:t {: RESULT = e1 + " > " + t; :}
+    | expr:e1 LT term:t {: RESULT = e1 + " < " + t; :}
+    | expr:e1 GE term:t {: RESULT = e1 + " >= " + t; :}
+    | expr:e1 LE term:t {: RESULT = e1 + " <= " + t; :}
+    | expr:e1 EQ term:t {: RESULT = e1 + " == " + t; :}
+    | expr:e1 NE term:t {: RESULT = e1 + " != " + t; :}
+    | term:t {: RESULT = t; :}
+;
+
+term ::=
+      term:t TIMES factor:f {: RESULT = t + " * " + f; :}
+    | term:t DIV factor:f {: RESULT = t + " / " + f; :}
+    | factor:f {: RESULT = f; :}
+;
+
+factor ::=
+      ID:i {: RESULT = i; :}
+    | ID:i LPAREN arg_list_opt:a RPAREN {: RESULT = i + "(" + a + ")"; :}
+    | INT_CONST:n {: RESULT = n; :}
+    | FLOAT_CONST:f {: RESULT = f; :}
+    | LPAREN expr:e RPAREN {: RESULT = "(" + e + ")"; :}
+;
+
+arg_list_opt ::=
+      /* vazio */ {: RESULT = ""; :}
+    | expr:e {: RESULT = e; :}
+    | arg_list_opt:a COMMA expr:e {: RESULT = a + ", " + e; :}
+;
